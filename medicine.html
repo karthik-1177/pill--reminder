@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Daily Pill Reminder & Dosage Tracker</title>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+
+  <style>
+    /* ==========================================================
+       1. THEME COLOURS  (light, automatic dark, manual dark)
+       ========================================================== */
+    :root {
+      --bg: #f3f7f5;     --card: #ffffff;   --ink: #12302b;    --mute: #5a736d;
+      --line: #d3e0db;   --soft: #e2f1ed;   --pri: #0f766e;    --pri-ink: #ffffff;
+      --ok: #15803d;     --bad: #b91c1c;    --warn: #b45309;   --warnbg: #fef3c7;
+      box-sizing: border-box;
+      padding: env(safe-area-inset-top, 0) 0 env(safe-area-inset-bottom, 0);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme=light]) {
+        --bg: #0e1a18;   --card: #162623;   --ink: #e6f2ee;    --mute: #9bb5ae;
+        --line: #2a403b; --soft: #1d3531;   --pri: #2dd4bf;    --pri-ink: #042f2a;
+        --ok: #4ade80;   --bad: #f87171;    --warn: #fbbf24;   --warnbg: #3a2c08;
+        color-scheme: dark;
+      }
+    }
+    :root[data-theme=dark] {
+      --bg: #0e1a18;   --card: #162623;   --ink: #e6f2ee;    --mute: #9bb5ae;
+      --line: #2a403b; --soft: #1d3531;   --pri: #2dd4bf;    --pri-ink: #042f2a;
+      --ok: #4ade80;   --bad: #f87171;    --warn: #fbbf24;   --warnbg: #3a2c08;
+      color-scheme: dark;
+    }
+    /* lets the progress ring animate smoothly */
+    @property --p { syntax: "<number>"; inherits: false; initial-value: 0; }
+
+    /* ==========================================================
+       2. BASE & LAYOUT
+       ========================================================== */
+    * { box-sizing: border-box; }
+    html { scroll-padding-top: env(safe-area-inset-top, 0); }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.5 "Atkinson Hyperlegible", Verdana, system-ui, sans-serif; }
+    .wrap { max-width: 880px; margin: 0 auto; padding: 16px 16px 80px; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 8px 0 14px; }
+    h1 { font-size: 1.5rem; margin: 0; line-height: 1.2; }
+    h2 { font-size: 1.2rem; margin: 0 0 10px; }
+
+    nav { display: flex; gap: 6px; background: var(--soft); padding: 6px; border-radius: 16px; margin-bottom: 16px; overflow-x: auto; }
+    nav button { flex: 1; min-width: 84px; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 700; padding: 12px 8px; border-radius: 12px; cursor: pointer; }
+    nav button[aria-selected=true] { background: var(--pri); color: var(--pri-ink); }
+
+    .card  { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px; margin-bottom: 16px; }
+    .row   { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+    .grid  { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+    .stat  { font-size: 2rem; font-weight: 700; line-height: 1; }
+    .pn    { font-weight: 700; }
+    .pm    { color: var(--mute); font-size: .95rem; }
+    .empty { color: var(--mute); padding: 14px; text-align: center; }
+
+    /* ==========================================================
+       3. BUTTONS, INPUTS, CHIPS, BADGES
+       ========================================================== */
+    button:focus-visible, input:focus-visible { outline: 3px solid var(--warn); outline-offset: 2px; }
+
+    .btn { border: 2px solid var(--pri); background: var(--pri); color: var(--pri-ink); font: inherit; font-weight: 700; padding: 10px 18px; border-radius: 12px; cursor: pointer; min-height: 48px; }
+    .btn.ghost  { background: none; color: var(--pri); }
+    .btn.danger { background: none; color: var(--bad); border-color: var(--bad); }
+    .btn.sm     { min-height: 40px; padding: 6px 12px; font-size: .9rem; }
+
+    input { font: inherit; color: var(--ink); background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; min-height: 48px; width: 100%; }
+    label { font-weight: 700; display: block; margin-bottom: 4px; }
+
+    .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+    .chip input { position: absolute; opacity: 0; width: 0; min-height: 0; }
+    .chip span  { display: inline-block; padding: 10px 16px; border: 2px solid var(--line); border-radius: 999px; cursor: pointer; font-weight: 700; }
+    .chip input:checked + span       { background: var(--pri); color: var(--pri-ink); border-color: var(--pri); }
+    .chip input:focus-visible + span { outline: 3px solid var(--warn); outline-offset: 2px; }
+
+    .fchip { border: 2px solid var(--line); background: none; color: var(--ink); font: inherit; font-weight: 700; padding: 8px 16px; border-radius: 999px; cursor: pointer; min-height: 44px; }
+    .fchip.on { background: var(--pri); color: var(--pri-ink); border-color: var(--pri); }
+
+    .badge     { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .85rem; font-weight: 700; background: var(--soft); color: var(--ink); }
+    .badge.low { background: var(--warnbg); color: var(--warn); border: 1px solid var(--warn); animation: glow 2s ease-in-out infinite; }
+    .badge.out { background: var(--bad); color: #fff; }
+
+    /* ==========================================================
+       4. TODAY TAB: progress ring + timeline
+       ========================================================== */
+    .meter { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+    .ring  { --p: 0; width: 130px; height: 130px; border-radius: 50%; display: grid; place-items: center; flex: none;
+             background: conic-gradient(var(--ok) calc(var(--p) * 1%), var(--soft) 0); transition: --p 1s ease-out; }
+    .ring b { width: 98px; height: 98px; border-radius: 50%; background: var(--card); display: grid; place-items: center; font-size: 1.6rem; }
+    .cele  { background: var(--ok); color: #fff; border-radius: 14px; padding: 12px 16px; font-weight: 700; animation: pop .6s ease-out; }
+
+    .slot { position: relative; padding-left: 26px; margin-bottom: 18px; border-left: 4px solid var(--line); }
+    .slot.now { border-color: var(--pri); }
+    .slot h3 { margin: 0 0 8px; font-size: 1.1rem; }
+    .slot h3 small { color: var(--mute); font-weight: 400; }
+    .nowtag { background: var(--pri); color: var(--pri-ink); font-size: .8rem; padding: 2px 10px; border-radius: 999px; margin-left: 6px; }
+
+    .pill { display: flex; gap: 14px; align-items: center; border: 2px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 8px; cursor: pointer; background: var(--card);
+            transition: background .25s, border-color .25s, transform .15s; }
+    .pill:active { transform: scale(.98); }
+    .pill.done { background: var(--soft); border-color: var(--ok); }
+    .pill.done .pn { text-decoration: line-through; color: var(--mute); }
+    .pill input { width: 32px; height: 32px; min-height: 0; accent-color: var(--ok); flex: none; }
+    .pill .sc { flex: none; font-size: .95rem; }
+    .pill.just, .pill.just input, .pill.just .sc { animation: tick .5s ease-out; }
+
+    /* ==========================================================
+       5. WEEKLY TAB & MEDICINES TAB
+       ========================================================== */
+    .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: end; height: 200px; }
+    .day  { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; padding: 0; }
+    .day small { color: var(--mute); }
+    .day.sel b { text-decoration: underline; }
+    .bar   { width: 100%; max-width: 48px; background: var(--soft); border-radius: 10px 10px 4px 4px; flex: 1; display: flex; align-items: flex-end; overflow: hidden; margin-bottom: 6px; }
+    .bar i { display: block; width: 100%; background: var(--pri); transition: height .9s cubic-bezier(.2, .8, .2, 1); }
+    .bar i.full { background: var(--ok); }
+
+    .inv { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--line); padding: 12px 0; }
+    .inv .grow { flex: 1; min-width: 180px; }
+
+    /* ==========================================================
+       6. RECORDS TAB: heat-map + day-by-day list
+       ========================================================== */
+    .heat { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; max-width: 420px; text-align: center; }
+    .hc   { aspect-ratio: 1; border: 2px solid transparent; border-radius: 10px; font: inherit; font-size: .85rem; color: var(--pri-ink); cursor: pointer; animation: pop .4s both; transition: transform .15s; }
+    .hc:hover { transform: scale(1.12); }
+    .hc.sel { border-color: var(--ink); }
+    .hc.cn { background: var(--soft); color: var(--mute); }   /* nothing scheduled */
+    .hc.c0 { background: var(--bad); }                        /* all missed        */
+    .hc.c1 { background: var(--warn); }                       /* some taken        */
+    .hc.c2 { background: var(--ok); }                         /* all taken         */
+
+    .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 12px; font-size: .9rem; color: var(--mute); }
+    .legend i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-right: 4px; }
+
+    .rec { border-top: 1px solid var(--line); }
+    summary { list-style: none; display: flex; gap: 12px; align-items: center; cursor: pointer; min-height: 56px; }
+    summary::-webkit-details-marker { display: none; }
+    .rd { min-width: 130px; font-weight: 700; }
+    .rb { flex: 1; height: 10px; background: var(--soft); border-radius: 99px; overflow: hidden; }
+    .rb i { display: block; height: 100%; background: var(--pri); border-radius: 99px; animation: grow .8s ease-out both; }
+    .rb i.full { background: var(--ok); }
+    .dl { padding: 0 0 12px; }
+    details[open] > .dl { animation: rise .3s ease-out; }
+    .dr { display: flex; gap: 10px; padding: 6px 0; align-items: center; }
+    .dr.ok > span:first-child { color: var(--ok);  font-weight: 700; }
+    .dr.no > span:first-child { color: var(--bad); font-weight: 700; }
+
+    /* ==========================================================
+       7. ANIMATIONS
+       ========================================================== */
+    .logo { display: inline-block; animation: wig 1.2s ease-in-out 1; }
+    .logo:hover { animation: wig .8s; }
+
+    /* cards slide up one after another when a tab opens */
+    #view.in > *               { animation: rise .45s ease-out both; }
+    #view.in > :nth-child(2)   { animation-delay: .07s; }
+    #view.in > :nth-child(3)   { animation-delay: .14s; }
+    #view.in > :nth-child(4)   { animation-delay: .21s; }
+    #view.in > :nth-child(n+5) { animation-delay: .28s; }
+
+    .cf { position: absolute; top: -16px; width: 10px; height: 16px; border-radius: 2px; animation: fall 2.2s ease-in forwards; }
+
+    @keyframes pop  { from { transform: scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
+    @keyframes wig  { 20% { transform: rotate(-25deg); } 50% { transform: rotate(20deg); } 80% { transform: rotate(-8deg); } }
+    @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
+    @keyframes tick { 0% { transform: scale(.95); } 45% { transform: scale(1.05); } 100% { transform: none; } }
+    @keyframes glow { 50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, .25); } }
+    @keyframes fall { to { transform: translate(var(--dx), 105vh) rotate(var(--r)); } }
+    @keyframes grow { from { width: 0; } }
+
+    /* respect users who turn animations off */
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <header>
+      <h1><span class="logo">💊</span> Daily Pill Reminder</h1>
+      <div class="row">
+        <span id="clock" class="badge"></span>
+        <button class="btn ghost sm" id="theme" aria-label="Switch light or dark theme">Theme</button>
+      </div>
+    </header>
+
+    <nav role="tablist" id="tabs">
+      <button role="tab" data-t="today"   aria-selected="true">Today</button>
+      <button role="tab" data-t="week"    aria-selected="false">Weekly</button>
+      <button role="tab" data-t="meds"    aria-selected="false">Medicines</button>
+      <button role="tab" data-t="records" aria-selected="false">Records</button>
+    </nav>
+
+    <main id="view"></main>
+  </div>
+
+  <script>
+    /* ==========================================================
+       1. DATA & STORAGE
+       ========================================================== */
+    const STORAGE_KEY = "pillTracker.v1";
+    const LOW_STOCK   = 5;   // show refill warning at this many tablets or fewer
+
+    const SLOTS = [
+      { name: "Morning",   time: "8:00 AM", icon: "☀️" },
+      { name: "Afternoon", time: "1:00 PM", icon: "🌤️" },
+      { name: "Night",     time: "9:00 PM", icon: "🌙" },
+    ];
+
+    const SAMPLES = [
+      { name: "Metformin",    dose: "500mg",   times: ["Morning", "Night"], meal: "After",  stock: 30 },
+      { name: "Amlodipine",   dose: "5mg",     times: ["Morning"],          meal: "After",  stock: 4  },
+      { name: "Pantoprazole", dose: "40mg",    times: ["Morning"],          meal: "Before", stock: 10 },
+      { name: "Aspirin",      dose: "75mg",    times: ["Afternoon"],        meal: "After",  stock: 20 },
+      { name: "Atorvastatin", dose: "10mg",    times: ["Night"],            meal: "After",  stock: 14 },
+      { name: "Vitamin D3",   dose: "1000 IU", times: ["Afternoon"],        meal: "After",  stock: 25 },
+    ];
+
+    // state.meds = list of medicines,  state.logs = { "2026-11-28": { "medId|Morning": "08:15" } }
+    let state    = { meds: [], logs: {} };
+    let savedRaw = null;
+    try {
+      savedRaw = localStorage.getItem(STORAGE_KEY);
+      if (savedRaw) state = JSON.parse(savedRaw);
+    } catch (e) { /* storage blocked: app still works for this visit */ }
+
+    function save() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+
+    function loadSamples() {
+      SAMPLES.forEach((s, i) => state.meds.push({ id: "s" + Date.now() + i, ...s, start: today }));
+      save();
+    }
+
+    /* ==========================================================
+       2. HELPER FUNCTIONS
+       ========================================================== */
+    // Date -> "2026-11-28"
+    function dateKey(d) {
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      return `${d.getFullYear()}-${mm}-${dd}`;
+    }
+
+    // "2026-11-28" -> Date
+    function parseKey(key) {
+      const [y, m, d] = key.split("-").map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    // stops users typing HTML into a medicine name
+    function escapeHtml(text) {
+      const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
+      return String(text).replace(/[&<>"]/g, c => map[c]);
+    }
+
+    function prettyDate(key, options) {
+      const fallback = { weekday: "long", day: "numeric", month: "long", year: "numeric" };
+      return parseKey(key).toLocaleDateString(undefined, options || fallback);
+    }
+
+    // 0 = morning, 1 = afternoon, 2 = night (based on the clock)
+    function currentSlotIndex() {
+      const h = new Date().getHours();
+      if (h >= 5 && h < 12) return 0;
+      if (h >= 12 && h < 18) return 1;
+      return 2;
+    }
+
+    function stockBadge(med) {
+      if (med.stock <= 0)         return `<span class="badge out">Out of stock – refill now</span>`;
+      if (med.stock <= LOW_STOCK) return `<span class="badge low">⚠ Low: refill soon</span>`;
+      return `<span class="badge">Stock OK</span>`;
+    }
+
+    /* ==========================================================
+       3. APP STATE (what the screen is currently showing)
+       ========================================================== */
+    const today      = dateKey(new Date());
+    let selected     = today;          // date shown on the Today tab
+    let activeTab    = "today";
+    let weekEnd      = today;          // last day of the week on the Weekly tab
+    let recordFilter = "all";          // all | perfect | missed
+    let justTicked   = null;           // dose that was just ticked (for animation)
+    let lastRingKey  = "";             // remembers the previous ring value
+    let lastRingPct  = 0;              //   so the ring animates from old -> new
+    let lastSlotIdx  = currentSlotIndex();
+
+    /* ==========================================================
+       4. CORE LOGIC
+       ========================================================== */
+    // Every dose that should be taken on a date
+    function scheduleFor(key) {
+      const doses = [];
+      state.meds.forEach(med => {
+        const active = med.start <= key && (!med.end || key < med.end);
+        if (active) med.times.forEach(t => doses.push({ med, time: t, key: `${med.id}|${t}` }));
+      });
+      return doses;
+    }
+
+    // total / done / percentage for a date
+    function statsFor(key) {
+      const doses = scheduleFor(key);
+      const log   = state.logs[key] || {};
+      const done  = doses.filter(d => log[d.key]).length;
+      return { total: doses.length, done, pct: doses.length ? Math.round(done / doses.length * 100) : 0 };
+    }
+
+    // Tick / untick a dose and update the tablet counter
+    function toggleDose(doseKey, med, force = false) {
+      const before = statsFor(selected).pct;
+      const log = (state.logs[selected] = state.logs[selected] || {});
+
+      if (log[doseKey]) {                       // UNTICK: give the tablet back
+        delete log[doseKey];
+        med.stock++;
+      } else {                                  // TICK: use one tablet
+        if (med.stock <= 0 && !force) {
+          if (!Object.keys(log).length) delete state.logs[selected];
+          openDialog({ message: "Stock shows 0 tablets. Mark as taken anyway?" }, () => toggleDose(doseKey, med, true));
+          return render();
+        }
+        log[doseKey] = new Date().toTimeString().slice(0, 5);
+        if (med.stock > 0) med.stock--;
+      }
+
+      if (!Object.keys(log).length) delete state.logs[selected];
+      save();
+
+      const after = statsFor(selected);
+      if (log[doseKey]) justTicked = doseKey;
+      render();
+      if (before < 100 && after.pct === 100 && after.total) launchConfetti();   // 100% reached!
+    }
+
+    /* ==========================================================
+       5. UI EFFECTS: dialog box, tab animation, confetti
+       ========================================================== */
+    // Small pop-up (replaces alert / prompt / confirm, which are blocked in some pages)
+    function openDialog({ message, input, infoOnly }, onOk) {
+      document.getElementById("dlg")?.remove();
+      const box = document.createElement("div");
+      box.id = "dlg";
+      box.setAttribute("style", "position:fixed;inset:0;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:16px;z-index:50");
+      box.innerHTML = `
+        <div class="card" role="dialog" aria-modal="true" style="max-width:380px;width:100%;margin:0">
+          <p><b>${escapeHtml(message)}</b></p>
+          ${input ? `<p><input id="dv" type="number" min="1" value="${input}"></p>` : ""}
+          <div class="row">
+            <button class="btn" id="dok">OK</button>
+            ${infoOnly ? "" : `<button class="btn ghost" id="dno">Cancel</button>`}
+          </div>
+        </div>`;
+      document.body.appendChild(box);
+
+      const field = document.getElementById("dv");
+      (field || document.getElementById("dok")).focus();
+      document.getElementById("dok").onclick = () => { box.remove(); if (onOk) onOk(field ? field.value : null); };
+      const cancel = document.getElementById("dno");
+      if (cancel) cancel.onclick = () => box.remove();
+    }
+
+    // replays the slide-up animation on the cards
+    function playTabAnimation() {
+      const view = document.getElementById("view");
+      view.classList.remove("in");
+      void view.offsetWidth;                    // forces the browser to restart the animation
+      view.classList.add("in");
+      setTimeout(() => view.classList.remove("in"), 1000);
+    }
+
+    // confetti when every dose of the day is taken
+    function launchConfetti() {
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const colours = ["#f59e0b", "#14b8a6", "#ef4444", "#3b82f6", "#a855f7", "#22c55e"];
+      const layer = document.createElement("div");
+      layer.setAttribute("style", "position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:60");
+      for (let i = 0; i < 50; i++) {
+        const piece = document.createElement("i");
+        piece.className = "cf";
+        piece.style.cssText = `left:${Math.random() * 100}%;background:${colours[i % 6]};` +
+          `--dx:${(Math.random() - .5) * 220}px;--r:${Math.random() * 720}deg;animation-delay:${Math.random() * .4}s`;
+        layer.appendChild(piece);
+      }
+      document.body.appendChild(layer);
+      setTimeout(() => layer.remove(), 3000);
+    }
+
+    /* ==========================================================
+       6. VIEWS  (each function returns an HTML string)
+       ========================================================== */
+
+    // ---------- TODAY ----------
+    function viewToday() {
+      const st      = statsFor(selected);
+      const doses   = scheduleFor(selected);
+      const log     = state.logs[selected] || {};
+      const isToday = selected === today;
+
+      let note;
+      if (st.total && st.pct === 100) note = `<div class="cele" style="margin-top:10px">🎉 100% – every dose taken. Well done!</div>`;
+      else if (st.total)              note = `<div class="pm">${st.total - st.done} still to take. Tick each one only once.</div>`;
+      else                            note = `<div class="pm">No medicines scheduled.</div>`;
+
+      let html = `
+        <div class="card row">
+          <button class="btn ghost sm" data-d="-1" aria-label="Previous day">‹ Prev</button>
+          <div style="flex:1;text-align:center"><b>${prettyDate(selected)}</b>${isToday ? ` <span class="badge">Today</span>` : ""}</div>
+          <button class="btn ghost sm" data-d="1" ${isToday ? "disabled" : ""} aria-label="Next day">Next ›</button>
+          <input type="date" id="pick" max="${today}" value="${selected}" aria-label="Pick a date" style="width:auto">
+        </div>
+
+        <div class="card meter">
+          <div class="ring" style="--p:${lastRingKey === selected ? lastRingPct : 0}" data-p="${st.pct}" role="img" aria-label="${st.pct} percent taken"><b>${st.pct}%</b></div>
+          <div style="flex:1;min-width:200px">
+            <h2>Adherence</h2>
+            <div>${st.done} of ${st.total} doses taken</div>
+            ${note}
+          </div>
+        </div>`;
+
+      if (!state.meds.length) {
+        return html + `<div class="card empty">No medicines yet. Open <b>Medicines</b> to add your first one.</div>`;
+      }
+
+      html += `<div class="card"><h2>Daily schedule</h2>`;
+      SLOTS.forEach((slot, i) => {
+        const items = doses.filter(d => d.time === slot.name);
+        const isNow = isToday && currentSlotIndex() === i;
+
+        html += `<div class="slot${isNow ? " now" : ""}">
+          <h3>${slot.icon} ${slot.name} <small>around ${slot.time}</small>${isNow ? `<span class="nowtag">Time now</span>` : ""}</h3>`;
+        if (!items.length) html += `<div class="pm">Nothing to take.</div>`;
+
+        items.forEach(({ med, key }) => {
+          const takenAt  = log[key];
+          const stockCls = med.stock <= 0 ? " out" : med.stock <= LOW_STOCK ? " low" : "";
+          html += `
+            <label class="pill${takenAt ? " done" : ""}${justTicked === key ? " just" : ""}">
+              <input type="checkbox" data-k="${key}" ${takenAt ? "checked" : ""}>
+              <span style="flex:1">
+                <span class="pn">${escapeHtml(med.name)} · ${escapeHtml(med.dose)}</span><br>
+                <span class="pm">${med.meal} food${takenAt ? ` · taken at ${takenAt}` : ""}</span>
+              </span>
+              <span class="badge sc${stockCls}">${med.stock} left</span>
+            </label>`;
+        });
+        html += `</div>`;
+      });
+      return html + `</div>`;
+    }
+
+    // ---------- WEEKLY ----------
+    function viewWeek() {
+      const days = [];
+      let total = 0, done = 0, perfect = 0;
+      for (let i = 6; i >= 0; i--) {
+        const date = parseKey(weekEnd);
+        date.setDate(date.getDate() - i);
+        const key = dateKey(date), st = statsFor(key);
+        days.push({ key, st, date });
+        total += st.total;  done += st.done;
+        if (st.total && st.pct === 100) perfect++;
+      }
+
+      let html = `
+        <div class="row card">
+          <button class="btn ghost sm" data-w="-7">‹ Earlier</button>
+          <b style="flex:1;text-align:center">Week ending ${prettyDate(weekEnd, { day: "numeric", month: "short" })}</b>
+          <button class="btn ghost sm" data-w="7" ${weekEnd >= today ? "disabled" : ""}>Later ›</button>
+        </div>
+
+        <div class="card grid">
+          <div><div class="stat">${total ? Math.round(done / total * 100) : 0}%</div>weekly adherence</div>
+          <div><div class="stat">${done}/${total}</div>doses taken</div>
+          <div><div class="stat">${perfect}</div>perfect days</div>
+        </div>
+
+        <div class="card"><h2>Doses per day</h2><div class="week">`;
+
+      days.forEach(({ key, st, date }) => {
+        html += `
+          <button class="day${key === selected ? " sel" : ""}" data-go="${key}" aria-label="${prettyDate(key)}: ${st.done} of ${st.total} taken">
+            <small>${st.pct}%</small>
+            <div class="bar"><i class="${st.pct === 100 && st.total ? "full" : ""}" style="height:0" data-h="${st.pct}"></i></div>
+            <b>${date.toLocaleDateString(undefined, { weekday: "short" })}</b>
+            <small>${date.getDate()}</small>
+          </button>`;
+      });
+      html += `</div><div class="pm" style="margin-top:8px">Tap a day to view or correct its record.</div></div>
+               <div class="card"><h2>Missed doses this week</h2>`;
+
+      // list the doses that were not taken
+      let missedCount = 0;
+      days.forEach(({ key }) => {
+        if (key > today) return;
+        const log = state.logs[key] || {};
+        let missed = scheduleFor(key).filter(d => !log[d.key]);
+        if (key === today) {   // today: only count time-slots that have already passed
+          missed = missed.filter(d => SLOTS.findIndex(s => s.name === d.time) < currentSlotIndex());
+        }
+        if (missed.length) {
+          missedCount += missed.length;
+          html += `<div><b>${prettyDate(key, { weekday: "short", day: "numeric", month: "short" })}:</b> ${missed.map(d => `${escapeHtml(d.med.name)} (${d.time})`).join(", ")}</div>`;
+        }
+      });
+      return html + (missedCount ? "" : `<div class="empty">No missed doses. 🎉</div>`) + `</div>`;
+    }
+
+    // ---------- MEDICINES ----------
+    function viewMeds() {
+      const slotChips = SLOTS.map((s, i) => `
+        <label class="chip"><input type="checkbox" name="t" value="${s.name}"${i === 0 ? " checked" : ""}><span>${s.icon} ${s.name}</span></label>`).join("");
+
+      let html = `
+        <form class="card" id="f">
+          <h2>Add a medicine</h2>
+          <div class="grid">
+            <div><label for="n">Medicine name</label><input id="n" required maxlength="40" placeholder="e.g. Metformin"></div>
+            <div><label for="d">Dosage</label><input id="d" required maxlength="20" placeholder="e.g. 500mg"></div>
+            <div><label for="s">Tablets in strip</label><input id="s" type="number" min="0" max="500" value="10" required></div>
+          </div>
+          <p><label>When to take (choose one or more)</label><span class="chips">${slotChips}</span></p>
+          <p><label>Meal instruction</label><span class="chips">
+            <label class="chip"><input type="radio" name="m" value="Before" checked><span>Before food</span></label>
+            <label class="chip"><input type="radio" name="m" value="After"><span>After food</span></label>
+          </span></p>
+          <button class="btn" type="submit">Add medicine</button>
+        </form>
+
+        <div class="card">
+          <h2>My medicines & pill counter</h2>
+          <p><button class="btn ghost sm" id="demo">Add sample medicines</button></p>`;
+
+      const active = state.meds.filter(m => !m.end);
+      if (!active.length) html += `<div class="empty">Nothing added yet.</div>`;
+
+      active.forEach(m => {
+        html += `
+          <div class="inv">
+            <div class="grow"><b>${escapeHtml(m.name)} · ${escapeHtml(m.dose)}</b><br><span class="pm">${m.times.join(", ")} · ${m.meal} food</span></div>
+            <div><div class="stat">${m.stock}</div><span class="pm">tablets left</span></div>
+            ${stockBadge(m)}
+            <button class="btn ghost sm" data-r="${m.id}">+ Refill</button>
+            <button class="btn danger sm" data-x="${m.id}">Remove</button>
+          </div>`;
+      });
+      return html + `<p class="pm">Stock drops by one each time you tick a dose, and returns if you untick. Warning appears at ${LOW_STOCK} tablets or fewer.</p></div>`;
+    }
+
+    // ---------- RECORDS ----------
+    function viewRecords() {
+      // every day from the first record until today
+      const logged = Object.keys(state.logs).sort();
+      const cursor = parseKey(logged.length ? logged[0] : today);
+      const last   = parseKey(today);
+      const days   = [];
+      while (cursor <= last) {
+        const key = dateKey(cursor);
+        days.push({ key, st: statsFor(key) });
+        cursor.setDate(cursor.getDate() + 1);
+      }
+
+      // summary numbers + streaks
+      let taken = 0, scheduled = 0, perfect = 0, streak = 0, bestStreak = 0;
+      days.forEach(({ key, st }) => {
+        taken += st.done;  scheduled += st.total;
+        if (st.total && st.pct === 100) {
+          perfect++;  streak++;
+          if (streak > bestStreak) bestStreak = streak;
+        } else if (!(key === today && st.pct < 100)) {
+          streak = 0;          // today is still in progress, so it does not break a streak
+        }
+      });
+      const dayWord = n => n + (n === 1 ? " day" : " days");
+      const summary = [
+        [taken,                                                "doses taken"],
+        [scheduled ? Math.round(taken / scheduled * 100) + "%" : "–", "average adherence"],
+        [perfect,                                              "perfect days"],
+        [dayWord(streak),                                      "current streak"],
+        [dayWord(bestStreak),                                  "best streak"],
+      ];
+      let html = `<div class="card grid">${summary.map(([v, label]) => `<div><div class="stat">${v}</div>${label}</div>`).join("")}</div>`;
+
+      // 5-week heat-map calendar
+      const start = parseKey(today);
+      start.setDate(start.getDate() - start.getDay() - 28);
+      html += `<div class="card"><h2>Last 5 weeks</h2><div class="heat">`;
+      ["S", "M", "T", "W", "T", "F", "S"].forEach(w => html += `<small class="pm">${w}</small>`);
+      for (let i = 0; i < 35; i++) {
+        const d = new Date(start);
+        d.setDate(start.getDate() + i);
+        const key = dateKey(d);
+        if (key > today) { html += `<span></span>`; continue; }
+        const st  = statsFor(key);
+        const cls = !st.total ? "cn" : st.pct === 100 ? "c2" : st.done ? "c1" : "c0";
+        html += `<button class="hc ${cls}${key === selected ? " sel" : ""}" style="animation-delay:${i * 18}ms" data-go="${key}" aria-label="${prettyDate(key)}: ${st.done} of ${st.total} taken">${d.getDate()}</button>`;
+      }
+      html += `</div>
+        <div class="legend">
+          <span><i style="background:var(--soft)"></i>None scheduled</span>
+          <span><i style="background:var(--bad)"></i>All missed</span>
+          <span><i style="background:var(--warn)"></i>Some taken</span>
+          <span><i style="background:var(--ok)"></i>All taken</span>
+        </div></div>`;
+
+      // filter buttons + day-by-day list
+      const filters = [["all", "All days"], ["perfect", "Perfect days"], ["missed", "Days with misses"]];
+      html += `<div class="card"><h2>Day by day</h2><div class="chips" style="margin-bottom:12px">
+        ${filters.map(([id, label]) => `<button class="fchip${recordFilter === id ? " on" : ""}" data-f="${id}">${label}</button>`).join("")}</div>`;
+
+      const list = days.slice().reverse()
+        .filter(({ st }) => st.total && (recordFilter === "all" || (recordFilter === "perfect" ? st.pct === 100 : st.pct < 100)))
+        .slice(0, 30);
+      if (!list.length) html += `<div class="empty">No days match yet. Tick a dose on the Today tab to start your record.</div>`;
+
+      list.forEach(({ key, st }, i) => {
+        const log = state.logs[key] || {};
+        html += `
+          <details class="rec"${i === 0 ? " open" : ""}>
+            <summary>
+              <span class="rd">${prettyDate(key, { weekday: "short", day: "numeric", month: "short" })}</span>
+              <span class="rb"><i class="${st.pct === 100 ? "full" : ""}" style="width:${st.pct}%"></i></span>
+              <b>${st.done}/${st.total}</b>
+            </summary>
+            <div class="dl">`;
+        scheduleFor(key).forEach(({ med, time, key: doseKey }) => {
+          const takenAt = log[doseKey];
+          html += `<div class="dr ${takenAt ? "ok" : "no"}"><span>${takenAt ? "✓" : "✕"}</span>
+            <span style="flex:1">${escapeHtml(med.name)} ${escapeHtml(med.dose)} <span class="pm">· ${time}</span></span>
+            <span class="pm">${takenAt ? "taken " + takenAt : "not taken"}</span></div>`;
+        });
+        html += `<button class="btn ghost sm" data-go="${key}">Open this day</button></div></details>`;
+      });
+      return html + `<p><button class="btn danger sm" id="clr">Clear all records</button></p></div>`;
+    }
+
+    /* ==========================================================
+       7. RENDER: draw the active tab
+       ========================================================== */
+    function render() {
+      const views = { today: viewToday, week: viewWeek, meds: viewMeds, records: viewRecords };
+      document.getElementById("view").innerHTML = views[activeTab]();
+
+      document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.t === activeTab));
+
+      // start the ring / bar animations after the new HTML is on screen
+      setTimeout(() => {
+        document.querySelectorAll("[data-p]").forEach(el => el.style.setProperty("--p", el.dataset.p));
+        document.querySelectorAll("[data-h]").forEach(el => el.style.height = el.dataset.h + "%");
+      }, 40);
+
+      if (activeTab === "today") { lastRingKey = selected; lastRingPct = statsFor(selected).pct; }
+      justTicked = null;
+
+      // "Add medicine" form
+      const form = document.getElementById("f");
+      if (form) form.onsubmit = e => {
+        e.preventDefault();
+        const times = [...form.querySelectorAll("[name=t]:checked")].map(x => x.value);
+        if (!times.length) return openDialog({ message: "Choose at least one time of day.", infoOnly: true });
+        state.meds.push({
+          id: "m" + Date.now(),
+          name: form.n.value.trim(),
+          dose: form.d.value.trim(),
+          times,
+          meal: form.querySelector("[name=m]:checked").value,
+          stock: +form.s.value,
+          start: today,
+        });
+        save();
+        render();
+      };
+    }
+
+    /* ==========================================================
+       8. EVENTS (one listener handles all buttons)
+       ========================================================== */
+    document.addEventListener("click", e => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const D = btn.dataset;                                   // data-* attributes of the button
+      const findMed = id => state.meds.find(m => m.id === id);
+
+      if (D.t) {                                               // tab buttons
+        activeTab = D.t;  render();  playTabAnimation();
+      } else if (D.d) {                                        // previous / next day
+        const d = parseKey(selected);
+        d.setDate(d.getDate() + Number(D.d));
+        if (dateKey(d) <= today) { selected = dateKey(d); render(); }
+      } else if (D.w) {                                        // previous / next week
+        const d = parseKey(weekEnd);
+        d.setDate(d.getDate() + Number(D.w));
+        weekEnd = dateKey(d) > today ? today : dateKey(d);
+        render();
+      } else if (D.f) {                                        // record filter
+        recordFilter = D.f;  render();
+      } else if (D.go) {                                       // open a particular date
+        selected = D.go;  activeTab = "today";  render();
+      } else if (D.r) {                                        // refill
+        const med = findMed(D.r);
+        openDialog({ message: `How many tablets are you adding to ${med.name}?`, input: "10" }, n => {
+          if (n && +n > 0) { med.stock += Math.floor(+n); save(); render(); }
+        });
+      } else if (D.x) {                                        // remove medicine
+        const med = findMed(D.x);
+        openDialog({ message: `Remove ${med.name}? Past records stay.` }, () => { med.end = today; save(); render(); });
+      } else if (btn.id === "demo") {
+        loadSamples();  render();
+      } else if (btn.id === "clr") {
+        openDialog({ message: "Delete every saved record?" }, () => { state.logs = {}; save(); render(); });
+      } else if (btn.id === "theme") {                         // light / dark switch
+        const root = document.documentElement;
+        const isDark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+        root.dataset.theme = isDark ? "light" : "dark";
+      }
+    });
+
+    document.addEventListener("change", e => {
+      const el = e.target;
+      if (el.dataset && el.dataset.k) {                        // a dose checkbox
+        const medId = el.dataset.k.split("|")[0];
+        toggleDose(el.dataset.k, state.meds.find(m => m.id === medId));
+      } else if (el.id === "pick" && el.value && el.value <= today) {   // date picker
+        selected = el.value;  render();
+      }
+    });
+
+    /* ==========================================================
+       9. START-UP
+       ========================================================== */
+    function updateClock() {
+      document.getElementById("clock").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    }
+
+    // every minute: refresh the clock, and redraw when morning -> afternoon -> night changes
+    setInterval(() => {
+      updateClock();
+      const slot = currentSlotIndex();
+      if (slot !== lastSlotIdx) {
+        lastSlotIdx = slot;
+        if (activeTab === "today" && selected === today && !document.activeElement.matches("input")) render();
+      }
+    }, 60000);
+
+    if (!savedRaw) loadSamples();     // first visit: add the sample medicines
+    updateClock();
+    render();
+    playTabAnimation();
+  </script>
+</body>
+</html>
